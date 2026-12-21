@@ -235,18 +235,21 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: .6rem;
-    padding: 2.6rem clamp(10px, 3vw, 32px) 1rem;
+    gap: .6em;
+    padding: 2.6em clamp(10px, 3vw, 32px) .9em;
     background: rgba(13, 17, 23, .97);
     font-size: clamp(13px, 1.4vmin + 6px, 18px);
   }
-  .gross-titel { position: absolute; top: .7rem; left: clamp(10px, 3vw, 32px); right: 4em; margin: 0; font-weight: 700; }
+  /* Die Ecke rechts oben bleibt bewusst frei: Dort liegt in Genially bzw. Moodle das ✕, das die
+     ganze Übung schließt. Das Foto wird deshalb mit dem Knopf „Zurück zum Rätsel“ unten geschlossen. */
+  .gross-titel { position: absolute; top: .7em; left: clamp(10px, 3vw, 32px); right: 4.5em; margin: 0; font-weight: 700; }
   .gross-titel .leise { color: var(--muted); font-weight: 400; }
   .gross-buehne { position: relative; overflow: hidden; max-width: 100%; border-radius: 6px; line-height: 0; }
   .gross-buehne img {
     display: block;
     max-width: 100%;
-    max-height: calc(100vh - 6.5em);
+    max-height: calc(100vh - 10.5em);   /* Platz für Titel, Hinweis und Knopf */
+    max-height: calc(100dvh - 10.5em);
     width: auto;
     height: auto;
     cursor: zoom-in;
@@ -259,22 +262,28 @@
   .gross-fehler { margin: 0; padding: 2rem; color: var(--bad); line-height: 1.5; }
   .gross-hinweis { margin: 0; color: var(--muted); text-align: center; line-height: 1.4; }
   .gross-zu {
-    position: absolute;
-    top: .45rem;
-    right: clamp(10px, 3vw, 32px);
-    width: 2.2em;
-    height: 2.2em;
+    flex: none;
+    min-height: 2.75em;
+    padding: .6em 1.5em;
     font: inherit;
-    font-size: 1.1em;
-    line-height: 1;
-    color: var(--ink);
-    background: var(--chip);
-    border: 1px solid var(--field-line);
-    border-radius: 50%;
+    font-size: 1.05em;
+    font-weight: 700;
+    line-height: 1.2;
+    color: #0D1F23;
+    background: var(--accent);
+    border: 0;
+    border-radius: 999px;
     cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
   }
-  .gross-zu:hover { border-color: var(--accent); }
-  .gross-zu:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .gross-zu:hover { background: #74C8D3; }
+  .gross-zu:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+  /* Auf Handy und Tablet in Genially wird alles verkleinert dargestellt: Knopf dort deutlich größer */
+  @media (pointer: coarse) {
+    html.eingebettet .gross-zu { font-size: 1.4em; padding: .7em 1.8em; }
+    html.eingebettet .gross-buehne img { max-height: calc(100vh - 12em); max-height: calc(100dvh - 12em); }
+    .nur-maus { display: none; }
+  }
 
   /* ---------- Wie bei den anderen Übungen ---------- */
   .extern { display: inline-block; margin: 0 0 1.5rem; color: var(--accent); font-weight: 700; text-underline-offset: 3px; }
@@ -394,10 +403,11 @@
 <!-- Foto zur ausgewählten Frage -->
 <div class="gross" id="gross" role="dialog" aria-modal="true" aria-labelledby="gross-titel" hidden>
   <p class="gross-titel" id="gross-titel"></p>
-  <button type="button" class="gross-zu" id="gross-zu" aria-label="Foto schließen und Begriff eintragen">✕</button>
   <div class="gross-buehne" id="gross-buehne"><img id="gross-bild" alt="" draggable="false"></div>
   <p class="gross-fehler" id="gross-fehler" hidden></p>
-  <p class="gross-hinweis">Klick ins Bild: Lupe an oder aus. Schließen mit ✕, Esc oder einem Klick daneben – danach direkt eintragen.</p>
+  <p class="gross-hinweis">Klick ins Bild: Lupe an oder aus.<span class="nur-maus"> Schließen auch mit Esc oder einem Klick daneben.</span></p>
+  <!-- Bewusst unten statt rechts oben – siehe Hinweis bei .gross-titel im Stil-Bereich -->
+  <button type="button" class="gross-zu" id="gross-zu">Zurück zum Rätsel</button>
 </div>
 
 <script>
@@ -434,7 +444,10 @@
     variante: 3,                    // Gefällt die Anordnung nicht? Andere Zahl eintragen (2, 3, 4 …) –
                                     // dann ordnet sich das Rätsel anders an. Bei derselben Zahl
                                     // sieht das Rätsel bei allen gleich aus.
-    fragenDaneben: true             // true = bei breiten Rahmen stehen die Nummern rechts neben dem Rätsel
+    fragenDaneben: true,            // true = bei breiten Rahmen stehen die Nummern rechts neben dem Rätsel
+    zwischenspeichern: 24           // Stunden: So lange bleiben die Eingaben im Browser gespeichert. Wird die
+                                    // Übung versehentlich geschlossen, sind sie beim nächsten Öffnen wieder da.
+                                    // 0 = nichts speichern
   };
 
   // ---------- Ab hier nichts mehr ändern nötig ----------
@@ -790,6 +803,77 @@
   const aktivesWort = () => (aktiv.zelle ? aktiv.zelle.w[aktiv.richtung] || aktiv.zelle.w[andere(aktiv.richtung)] : null);
   const STATUS_TEXT = { richtig: 'richtig', falsch: 'falsch', geloest: 'Lösung angezeigt' };
 
+  // ---------- Zwischenspeichern ----------
+  // Eingaben werden bei jeder Änderung im Browser abgelegt. Schließt jemand versehentlich die ganze
+  // Übung (z. B. mit dem ✕ von Genially), sind die Eingaben beim nächsten Öffnen wieder da.
+  const speicher = (() => {
+    if (!(Number(E.zwischenspeichern) > 0)) return null;
+    try {
+      const s = window.localStorage;
+      s.setItem('__kwr_probe', '1');
+      s.removeItem('__kwr_probe');
+      return s;
+    } catch (_) { return null; } // z. B. Speichern im Browser gesperrt – dann eben ohne
+  })();
+  // Eigener Schlüssel je Rätsel: Ändern sich Begriffe oder Variante, zählt der alte Stand nicht mehr
+  const speicherSchluessel = (() => {
+    const text = JSON.stringify([woerter.map(w => w.antwort), E.variante, loesung]);
+    let h = 2166136261;
+    for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return 'kreuzwortraetsel:' + location.pathname + ':' + (h >>> 0).toString(36);
+  })();
+
+  function speichern() {
+    if (!speicher) return;
+    try {
+      if (zellen.every(z => !z.wert) && woerter.every(w => w.status === 'offen')) {
+        speicher.removeItem(speicherSchluessel);
+        return;
+      }
+      speicher.setItem(speicherSchluessel, JSON.stringify({
+        zeit: Date.now(),
+        werte: zellen.map(z => z.wert),
+        status: woerter.map(w => w.status)
+      }));
+    } catch (_) {}
+  }
+
+  // Ergebnis: true, wenn ein gespeicherter Stand übernommen wurde
+  function laden() {
+    if (!speicher) return false;
+    let d = null;
+    try { d = JSON.parse(speicher.getItem(speicherSchluessel) || 'null'); } catch (_) {}
+    const gueltig = d && typeof d.zeit === 'number' && Array.isArray(d.werte) && Array.isArray(d.status)
+      && d.werte.length === zellen.length && d.status.length === woerter.length
+      && Date.now() - d.zeit < Number(E.zwischenspeichern) * 3600000;
+    if (!gueltig) {
+      try { speicher.removeItem(speicherSchluessel); } catch (_) {}
+      return false;
+    }
+    zellen.forEach((z, i) => {
+      const b = d.werte[i];
+      z.wert = typeof b === 'string' && /^[A-Z]$/.test(b) ? b : '';
+    });
+    woerter.forEach((w, i) => {
+      w.status = ['offen', 'richtig', 'falsch', 'geloest'].includes(d.status[i]) ? d.status[i] : 'offen';
+      // Grün oder gelb nur, wenn die Buchstaben auch wirklich stimmen
+      if (erledigt(w) && w.zellen.map(z => z.wert).join('') !== w.antwort) w.status = 'offen';
+    });
+    return zellen.some(z => z.wert) || woerter.some(w => w.status !== 'offen');
+  }
+
+  // Knöpfe und Rückmeldung passend zum wiederhergestellten Stand
+  function nachDemLaden() {
+    if (woerter.every(w => w.status === 'richtig')) { geschafft(false); return; }
+    if (woerter.every(erledigt)) { loesungenAnzeigen(false); return; }
+    if (woerter.some(w => w.status !== 'offen')) {
+      btnPruefen.textContent = 'Erneut prüfen';
+      btnLoesungen.hidden = !E.loesungenAnzeigenErlaubt;
+    }
+    btnNeu.hidden = false;
+    ergebnisSetzen('', 'Deine bisherigen Eingaben sind wieder da. Mit „Von vorn beginnen“ startest du neu.');
+  }
+
   function zellStatus(z) {
     if (z.woerter.some(w => w.status === 'richtig')) return 'richtig';
     if (z.woerter.some(w => w.status === 'geloest')) return 'geloest';
@@ -821,6 +905,7 @@
         + (STATUS_TEXT[w.status] ? ', ' + STATUS_TEXT[w.status] : ''));
     });
     lwEl.classList.toggle('fertig', woerter.length > 0 && woerter.every(w => w.status === 'richtig'));
+    speichern();
   }
 
   // ---------- Auswählen und Bewegen ----------
@@ -1129,7 +1214,7 @@
   });
   grossBild.addEventListener('pointercancel', () => { druck = null; });
   grossEl.addEventListener('click', e => {
-    if (e.target === grossEl || e.target.classList.contains('gross-hinweis') || e.target.classList.contains('gross-titel')) grossSchliessen();
+    if (e.target === grossEl || e.target.closest('.gross-hinweis, .gross-titel')) grossSchliessen();
   });
   grossZu.addEventListener('click', grossSchliessen);
   grossEl.addEventListener('keydown', e => {
@@ -1161,7 +1246,9 @@
   btnLoesungen.addEventListener('click', e => loesungenAnzeigen(e.detail === 0));
   btnNeu.addEventListener('click', e => neuBeginnen(e.detail === 0));
 
+  const wiederhergestellt = woerter.length > 0 && laden();
   darstellen();
+  if (wiederhergestellt) nachDemLaden();
 </script>
 <!-- =====================================================================
      EINPASSEN: Die Übung füllt ihren Rahmen (z. B. in Genially) möglichst
