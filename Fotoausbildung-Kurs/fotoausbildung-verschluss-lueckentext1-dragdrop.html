@@ -893,7 +893,7 @@ geringe
       const x = window.scrollX, y = window.scrollY;
 
       let beste = null;
-      varianten.forEach(v => {
+      const probieren = v => {
         setzen(unten, v);
         if (!passt()) return;
         let lo = unten, hi = oben;
@@ -924,10 +924,16 @@ geringe
         }
         // Eine spätere Anordnung wird nur genommen, wenn sie deutlich größere Schrift erlaubt
         if (!beste || lo > beste.px * 1.08) beste = { px: lo, v };
-      });
+      };
 
-      if (probe) probe.remove();
-      versteckt.forEach(b => { b.hidden = true; });
+      try {
+        varianten.forEach(probieren);
+      } finally {
+        // Auch wenn beim Messen etwas schiefgeht: Probetext und Knöpfe immer zurücksetzen
+        if (probe) probe.remove();
+        versteckt.forEach(b => { b.hidden = true; });
+        laeuft = false;
+      }
       if (beste) {
         setzen(beste.px, beste.v);
       } else {
@@ -941,10 +947,23 @@ geringe
       laeuft = false;
     }
 
+    // Notbremse: Wird ungewöhnlich oft neu eingepasst (z. B. weil Genially, ein Browser oder die
+    // Moodle-App den Rahmen ständig in der Größe verändert oder die Seite auf das eigene Einpassen
+    // reagiert), wird gebremst. So kann sich nie eine Dauerschleife aufschaukeln, die das
+    // Gerät auslastet und die Seite einfrieren oder abstürzen lässt.
+    let laeufe = [];
     function planen() {
       if (geplant) return;
       geplant = true;
-      requestAnimationFrame(() => { geplant = false; einpassen(); });
+      const jetzt = performance.now();
+      laeufe = laeufe.filter(t => jetzt - t < 2000);
+      const los = () => {
+        geplant = false;
+        laeufe.push(performance.now());
+        try { einpassen(); } catch (fehler) { laeuft = false; }
+      };
+      if (laeufe.length >= 6) setTimeout(() => requestAnimationFrame(los), 500);
+      else requestAnimationFrame(los);
     }
 
     window.addEventListener('resize', planen);
@@ -959,6 +978,7 @@ geringe
     // Während gezogen wird, nichts verschieben – erst danach
     document.addEventListener('pointerup', () => { if (nachholen) { nachholen = false; setTimeout(planen, 0); } });
     document.addEventListener('pointercancel', () => { if (nachholen) { nachholen = false; setTimeout(planen, 0); } });
+    laeufe.push(performance.now());
     einpassen();
   })();
 </script>
