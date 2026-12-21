@@ -183,6 +183,12 @@
   .sekundaer:hover { background: rgba(91, 184, 196, .12); }
   .knoepfe button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 
+  /* Kompakte Anordnung: wird beim Einpassen nur genommen, wenn die Übung sonst nicht in den
+     Rahmen passt – dann muss im Rahmen nicht gescrollt werden (siehe einpassenNotfall unten) */
+  main.kompakt .text p, main.kompakt .text ul { line-height: 2; margin-bottom: .7rem; }
+  main.kompakt .anleitung { margin-bottom: 1.1rem; }
+  main.kompakt .wortauswahl { margin-top: 1rem; }
+
   @media (prefers-reduced-motion: reduce) {
     .luecke, .wort, .wortauswahl, .knoepfe button { transition: none; }
     .luecke.gelandet { animation: none; }
@@ -847,6 +853,10 @@ hemmende
   btnLoesungen.addEventListener('click', loesungenAnzeigen);
   btnNeu.addEventListener('click', neuBeginnen);
 
+  // Für das Einpassen (Baustein am Ende): Anordnungen, die nur ausprobiert werden,
+  // wenn sonst keine in den Rahmen passt
+  window.einpassenNotfall = [['kompakt'], ['kompakt', 'seitlich']];
+
   darstellen();
 </script>
 <!-- =====================================================================
@@ -911,7 +921,12 @@ hemmende
       varianten = varianten.filter(v => !v.includes('seitlich'));
     }
     if (varianten.length === 0) varianten = [[]];
-    const alleKlassen = [...new Set(varianten.flat())];
+    // Anordnungen für den Notfall: nur, wenn keine der normalen Anordnungen passt
+    let notfall = window.einpassenNotfall || [];
+    if (!EINPASSEN.seitlich || !main.querySelector(':scope > .wortauswahl')) {
+      notfall = notfall.filter(v => !v.includes('seitlich'));
+    }
+    const alleKlassen = [...new Set(varianten.concat(notfall).flat())];
     // Platzhalter für die Rückmeldung nach dem Prüfen – damit später nichts überläuft
     const PLATZHALTER = '10 von 12 richtig. Tausche die rot markierten Antworten aus, fülle die 2 leeren Stellen und prüfe dann noch einmal.';
 
@@ -956,7 +971,7 @@ hemmende
       const x = window.scrollX, y = window.scrollY;
 
       let beste = null;
-      varianten.forEach(v => {
+      const probieren = v => {
         setzen(unten, v);
         if (!passt()) return;
         let lo = unten, hi = oben;
@@ -987,10 +1002,17 @@ hemmende
         }
         // Eine spätere Anordnung wird nur genommen, wenn sie deutlich größere Schrift erlaubt
         if (!beste || lo > beste.px * 1.08) beste = { px: lo, v };
-      });
+      };
 
-      if (probe) probe.remove();
-      versteckt.forEach(b => { b.hidden = true; });
+      try {
+        varianten.forEach(probieren);
+        if (!beste) notfall.forEach(probieren);
+      } finally {
+        // Auch wenn beim Messen etwas schiefgeht: Probetext und Knöpfe immer zurücksetzen
+        if (probe) probe.remove();
+        versteckt.forEach(b => { b.hidden = true; });
+        laeuft = false;
+      }
       if (beste) {
         setzen(beste.px, beste.v);
       } else {
@@ -1004,10 +1026,23 @@ hemmende
       laeuft = false;
     }
 
+    // Notbremse: Wird ungewöhnlich oft neu eingepasst (z. B. weil Genially, ein Browser oder die
+    // Moodle-App den Rahmen ständig in der Größe verändert oder die Seite auf das eigene Einpassen
+    // reagiert), wird gebremst. So kann sich nie eine Dauerschleife aufschaukeln, die das
+    // Gerät auslastet und die Seite einfrieren oder abstürzen lässt.
+    let laeufe = [];
     function planen() {
       if (geplant) return;
       geplant = true;
-      requestAnimationFrame(() => { geplant = false; einpassen(); });
+      const jetzt = performance.now();
+      laeufe = laeufe.filter(t => jetzt - t < 2000);
+      const los = () => {
+        geplant = false;
+        laeufe.push(performance.now());
+        try { einpassen(); } catch (fehler) { laeuft = false; }
+      };
+      if (laeufe.length >= 6) setTimeout(() => requestAnimationFrame(los), 500);
+      else requestAnimationFrame(los);
     }
 
     window.addEventListener('resize', planen);
@@ -1022,6 +1057,7 @@ hemmende
     // Während gezogen wird, nichts verschieben – erst danach
     document.addEventListener('pointerup', () => { if (nachholen) { nachholen = false; setTimeout(planen, 0); } });
     document.addEventListener('pointercancel', () => { if (nachholen) { nachholen = false; setTimeout(planen, 0); } });
+    laeufe.push(performance.now());
     einpassen();
   })();
 </script>
